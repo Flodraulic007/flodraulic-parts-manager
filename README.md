@@ -65,6 +65,14 @@ Build:  PO received → Building → Build review ─┬→ Build returned → B
 - On **PO received**, the quote is frozen and the build gets its own copy of the BOM. Every build BOM change asks for a reason (the **change log**), the cumulative difference from the quote is shown, and a build that drifts past the threshold in Settings (default 10%) is flagged for a possible quote revision.
 - **Suppliers** directory (seeded from the ledger's supplier names) and **part documents** (datasheets, manuals; up to 4 MB each) that open from the parts list and from BOM lines.
 
+## Editing
+
+- **Autosave** everywhere (quote, BOMs, build summary, F5, QC sign-off, project details, settings): changes save ~0.7 s after you stop typing, and immediately when you move to another tab or page.
+- **Undo / Redo / Revert** in the floating bar (or Ctrl+Z / Ctrl+Shift+Z outside a text field). Revert goes back to how the record was when you first opened it this session. History survives switching tabs and refreshing the page.
+- Build BOM edits autosave too; the yellow **unrecorded changes** panel collects a reason for them into the change log. A build can't be sent for review with unrecorded changes.
+- **Import BOM**: on any editable quote or build BOM, copy parts from another quote revision or build (choose which lines) onto the end of the current BOM.
+- **Attachments** tab on every quote and build: customer emails (.msg/.eml), PDFs, Word, Excel, drawings — any file type, up to 4 MB each.
+
 ## Running
 
 ```bash

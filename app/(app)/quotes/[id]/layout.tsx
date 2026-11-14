@@ -49,6 +49,13 @@ export default async function QuoteWorkspace({ children, params }: { children: R
             group: "Quotation",
             badge: <span className="rounded bg-gray-100 px-1.5 text-[11px] font-semibold text-gray-500">{p.revisions.length}</span>,
           },
+          {
+            href: `${base}/attachments`,
+            label: "Attachments",
+            icon: "attach",
+            group: "Project",
+            badge: (p.attachments?.length ?? 0) > 0 ? <span className="rounded bg-gray-100 px-1.5 text-[11px] font-semibold text-gray-500">{p.attachments!.length}</span> : undefined,
+          },
           { href: `${base}/timeline`, label: "Timeline", icon: "activity", group: "Project" },
         ]}
       />

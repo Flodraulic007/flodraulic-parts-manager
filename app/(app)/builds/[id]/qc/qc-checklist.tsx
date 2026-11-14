@@ -33,11 +33,16 @@ export function QcChecklist({
 }) {
   const router = useRouter();
   const [qc, setQc] = useState(initial);
-  const ed = useEditable(signoff, async (v) => {
-    const r = await run(saveQcSignoff(id, v), "Sign-off saved");
-    if (r.ok) router.refresh();
-    return r.ok;
-  });
+  const ed = useEditable(
+    signoff,
+    async (v) => {
+      const r = await saveQcSignoff(id, v);
+      if (!r.ok) throw new Error(r.error);
+      router.refresh();
+      return true;
+    },
+    { key: `qc:${id}`, autosave: editable },
+  );
   const total = QC_SECTIONS.reduce((n, s) => n + s.items.length, 0);
   const done = Object.values(qc).filter((x) => x.done).length;
 
@@ -142,7 +147,7 @@ export function QcChecklist({
           </datalist>
         </section>
       </article>
-      <SaveBar dirty={ed.dirty} saving={ed.saving} onSave={ed.save} onReset={ed.reset} />
+      <SaveBar ed={ed} />
     </>
   );
 }

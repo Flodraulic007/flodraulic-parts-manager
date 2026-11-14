@@ -110,6 +110,8 @@ export interface Build {
   qcSignoff: Record<string, string>;
   shippedAt?: string;
   changeLog?: BomChange[];
+  /** Build BOM as of the last change-log entry; differences since then still need a reason */
+  loggedBom?: Bom;
 }
 
 export interface ActivityEntry {
@@ -187,6 +189,18 @@ export interface Supplier {
   createdAt: string;
 }
 
+export interface Attachment {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+  category: string;
+  note: string;
+  stage: "quote" | "build";
+  uploadedAt: string;
+  uploadedBy: string;
+}
+
 export interface PartDoc {
   id: string;
   name: string;
@@ -223,6 +237,7 @@ export interface Project {
   /** Username of the peer reviewer (while in review) */
   reviewer?: string;
   comments?: ReviewComment[];
+  attachments?: Attachment[];
   lostReason?: string;
   createdAt: string;
   updatedAt: string;

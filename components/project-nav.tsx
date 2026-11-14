@@ -14,6 +14,7 @@ import {
   Activity,
   Lock,
   GitCompare,
+  Paperclip,
 } from "lucide-react";
 import { cx } from "./ui";
 
@@ -28,6 +29,7 @@ const ICONS = {
   activity: Activity,
   locked: Lock,
   variance: GitCompare,
+  attach: Paperclip,
 };
 
 export interface NavItem {

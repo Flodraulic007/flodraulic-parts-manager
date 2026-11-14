@@ -1,5 +1,7 @@
 import type { Bom, BomLine, Project, QuoteDoc, Revision } from "./types";
 
+const fmt = (n: number) => `$${n.toFixed(2)}`;
+
 /** Labour is entered as a USD sell price; the BOM works in CAD (matches the Excel: =H4/H127). */
 export function labourRateCAD(bom: Bom) {
   return bom.cadToUsd > 0 ? bom.labourRateUSD / bom.cadToUsd : 0;
@@ -122,4 +124,13 @@ export function bomVariance(quoted: Bom, build: Bom) {
   }
   for (const [k, l] of q) if (!seen.has(k)) rows.push({ line: l, change: "removed", delta: -lineTotal(quoted, l) });
   return rows;
+}
+
+/** Human-readable list of BOM line changes (ignores ordering status / PO refs). */
+export function describeBomChanges(before: Bom, after: Bom) {
+  return bomVariance(before, after).map((v) => ({
+    label: v.line.partNumber && v.line.kind === "part" ? `${v.line.partNumber} ${v.line.description}` : v.line.description,
+    change: v.change === "changed" ? `${v.before?.qty} → ${v.line.qty} @ ${fmt(v.line.unitCost)}` : v.change,
+    delta: v.delta,
+  }));
 }

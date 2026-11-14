@@ -50,6 +50,13 @@ export default async function BuildWorkspace({ children, params }: { children: R
                 { href: `${base}/quote-bom`, label: "Quoted BOM", icon: "locked" as const, group: "From quotation" },
               ]
             : []),
+          {
+            href: `${base}/attachments`,
+            label: "Attachments",
+            icon: "attach" as const,
+            group: "Project",
+            badge: (p.attachments?.length ?? 0) > 0 ? pill(String(p.attachments!.length)) : undefined,
+          },
           { href: `${base}/timeline`, label: "Timeline", icon: "activity" as const, group: "Project" },
         ]}
       />

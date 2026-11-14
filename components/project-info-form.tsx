@@ -6,17 +6,21 @@ import type { Project } from "@/lib/types";
 import { Card, Field, cx } from "./ui";
 import { SaveBar } from "./save-bar";
 import { useEditable } from "./use-dirty";
-import { run } from "./toast";
 
 type Info = Pick<Project, "customer" | "description" | "pcs" | "csa" | "ul" | "qps" | "poNumber" | "quotedBy" | "serialNumber">;
 
 export function ProjectInfoForm({ id, info, team, showSerial }: { id: string; info: Info; team: string[]; showSerial?: boolean }) {
   const router = useRouter();
-  const ed = useEditable(info, async (v) => {
-    const r = await run(updateProjectInfo(id, { ...v, customer: v.customer.toUpperCase(), description: v.description.toUpperCase() }), "Project details saved");
-    if (r.ok) router.refresh();
-    return r.ok;
-  });
+  const ed = useEditable(
+    info,
+    async (v) => {
+      const r = await updateProjectInfo(id, { ...v, customer: v.customer.toUpperCase(), description: v.description.toUpperCase() });
+      if (!r.ok) throw new Error(r.error);
+      router.refresh();
+      return true;
+    },
+    { key: `info:${id}` },
+  );
   const v = ed.value;
   const set = <K extends keyof Info>(k: K, val: Info[K]) => ed.setValue({ ...v, [k]: val });
 
@@ -66,7 +70,7 @@ export function ProjectInfoForm({ id, info, team, showSerial }: { id: string; in
           </Field>
         )}
       </div>
-      <SaveBar dirty={ed.dirty} saving={ed.saving} onSave={ed.save} onReset={ed.reset} />
+      <SaveBar ed={ed} />
     </Card>
   );
 }

@@ -2,12 +2,13 @@ import { notFound } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { catalogFor, getProject, getSettings } from "@/lib/data";
 import { requireUser } from "@/lib/auth";
-import { bomVariance } from "@/lib/calc";
+import { bomVariance, describeBomChanges } from "@/lib/calc";
 import { buildDrift } from "@/lib/status";
 import { canComment, canEditBuild, isManager } from "@/lib/workflow";
 import { dateTime, money } from "@/lib/format";
 import { Badge, Card } from "@/components/ui";
 import { BomPageEditor } from "@/components/bom-page-editor";
+import { PendingBuildChanges } from "@/components/pending-build-changes";
 
 export default async function BuildBomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,6 +20,7 @@ export default async function BuildBomPage({ params }: { params: Promise<{ id: s
   const drift = buildDrift(p, settings.driftPercent ?? 10);
   const log = p.build.changeLog ?? [];
   const editable = canEditBuild(p, user);
+  const pending = describeBomChanges(p.build.loggedBom ?? p.build.bom, p.build.bom);
 
   return (
     <div className="space-y-6 px-4 py-6 sm:px-8">
@@ -57,6 +59,8 @@ export default async function BuildBomPage({ params }: { params: Promise<{ id: s
         </p>
       )}
 
+      <PendingBuildChanges projectId={p.id} changes={pending} canLog={editable} />
+
       <BomPageEditor
         target={{ kind: "build", projectId: p.id }}
         bom={p.build.bom}
@@ -72,7 +76,7 @@ export default async function BuildBomPage({ params }: { params: Promise<{ id: s
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Build change log" padded={false} actions={<span className="text-xs text-gray-500">{log.length} change{log.length === 1 ? "" : "s"} recorded</span>}>
           {log.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-gray-500">No changes from the quoted BOM recorded yet. Saving BOM changes asks for a reason.</p>
+            <p className="px-5 py-6 text-sm text-gray-500">No changes recorded yet. BOM edits save automatically; give them a reason in the yellow panel above to add them here.</p>
           ) : (
             <ul className="max-h-[480px] divide-y divide-gray-100 overflow-y-auto">
               {log.map((c) => (

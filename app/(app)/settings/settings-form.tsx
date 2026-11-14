@@ -6,15 +6,19 @@ import { saveSettings } from "@/lib/actions";
 import { Card, Field } from "@/components/ui";
 import { SaveBar } from "@/components/save-bar";
 import { useEditable } from "@/components/use-dirty";
-import { run } from "@/components/toast";
 
 export function SettingsForm({ settings, nextMtr }: { settings: Settings; nextMtr: number }) {
   const router = useRouter();
-  const ed = useEditable(settings, async (s) => {
-    const r = await run(saveSettings(s), "Settings saved");
-    if (r.ok) router.refresh();
-    return r.ok;
-  });
+  const ed = useEditable(
+    settings,
+    async (s) => {
+      const r = await saveSettings(s);
+      if (!r.ok) throw new Error(r.error);
+      router.refresh();
+      return true;
+    },
+    { key: "settings" },
+  );
   const s = ed.value;
   const up = <K extends keyof Settings>(k: K, v: Settings[K]) => ed.setValue({ ...s, [k]: v });
 
@@ -125,7 +129,7 @@ export function SettingsForm({ settings, nextMtr }: { settings: Settings; nextMt
           </a>
         </p>
       </Card>
-      <SaveBar dirty={ed.dirty} saving={ed.saving} onSave={ed.save} onReset={ed.reset} />
+      <SaveBar ed={ed} />
     </div>
   );
 }

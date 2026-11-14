@@ -340,7 +340,10 @@ export function normalizeProject(p: Project): Project {
   }
   p.statusSince ??= p.updatedAt || p.createdAt;
   p.comments ??= [];
-  if (p.build) p.build.changeLog ??= [];
+  if (p.build) {
+    p.build.changeLog ??= [];
+    p.build.loggedBom ??= structuredClone(p.build.bom);
+  }
   return p;
 }
 

@@ -7,7 +7,6 @@ import { uid } from "@/lib/format";
 import { Button } from "./ui";
 import { SaveBar } from "./save-bar";
 import { useEditable } from "./use-dirty";
-import { run } from "./toast";
 
 type Motor = { id: string; label: string; setting: string };
 
@@ -33,11 +32,16 @@ export function SheetForm({
   editable: boolean;
 }) {
   const router = useRouter();
-  const ed = useEditable({ values, motors: motors ?? [] }, async (v) => {
-    const r = await run(saveBuildSheet(id, sheet, v.values, sheet === "f5" ? v.motors : undefined), `${title} saved`);
-    if (r.ok) router.refresh();
-    return r.ok;
-  });
+  const ed = useEditable(
+    { values, motors: motors ?? [] },
+    async (v) => {
+      const r = await saveBuildSheet(id, sheet, v.values, sheet === "f5" ? v.motors : undefined);
+      if (!r.ok) throw new Error(r.error);
+      router.refresh();
+      return true;
+    },
+    { key: `${sheet}:${id}`, autosave: editable },
+  );
   const v = ed.value;
   const setVal = (k: string, val: string) => ed.setValue({ ...v, values: { ...v.values, [k]: val } });
   const setMotor = (mid: string, patch: Partial<Motor>) => ed.setValue({ ...v, motors: v.motors.map((m) => (m.id === mid ? { ...m, ...patch } : m)) });
@@ -124,7 +128,7 @@ export function SheetForm({
           </section>
         )}
       </article>
-      <SaveBar dirty={ed.dirty} saving={ed.saving} onSave={ed.save} onReset={ed.reset} />
+      <SaveBar ed={ed} />
     </>
   );
 }

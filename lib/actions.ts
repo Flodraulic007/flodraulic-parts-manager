@@ -25,7 +25,7 @@ import {
   nextQuoteBase,
 } from "./data";
 import { newBom, newQuoteDoc } from "./defaults";
-import { bomTotals, bomVariance, currentRevision, lineTotal } from "./calc";
+import { currentRevision, describeBomChanges } from "./calc";
 import { money, uid } from "./format";
 import { STATUS, canEditBuild, canEditQuote, isManager } from "./workflow";
 import type { Bom, BuildStatus, Customer, Part, Project, ProjectStatus, QuoteDoc, Role, SessionUser, Settings, Supplier, User } from "./types";
@@ -89,7 +89,13 @@ async function mutate(id: string, fn: Mutator): Promise<Result> {
   if (!p) return { ok: false, error: "Project not found" };
   try {
     const msg = await fn(p, user.name, user);
-    if (msg) p.activity.unshift({ at: new Date().toISOString(), user: user.name, text: msg });
+    if (msg) {
+      // Autosave can repeat the same edit message; refresh the latest entry instead of stacking duplicates.
+      const last = p.activity[0];
+      const recent = last && last.user === user.name && last.text === msg && Date.now() - new Date(last.at).getTime() < 30 * 60000;
+      if (recent) last.at = new Date().toISOString();
+      else p.activity.unshift({ at: new Date().toISOString(), user: user.name, text: msg });
+    }
     p.updatedAt = new Date().toISOString();
     await store().put("projects", p);
   } catch (e) {
@@ -343,6 +349,10 @@ export async function submitForReview(id: string, reviewer: string, note: string
     const build = p.stage === "build";
     need(build ? canEditBuild(p, u) : canEditQuote(p, u), "Only the assigned designer can send this for review");
     need(reviewer && reviewer !== p.assignee, "Choose a different designer as the reviewer");
+    if (build && p.build) {
+      const pending = describeBomChanges(p.build.loggedBom ?? p.build.bom, p.build.bom);
+      need(!pending.length, `Record a reason for the ${pending.length} unrecorded build BOM change${pending.length > 1 ? "s" : ""} before sending for review`);
+    }
     const rname = await nameOf(reviewer);
     p.reviewer = reviewer;
     setStatus(p, build ? "build_review" : "quote_review", u, note, `Sent to ${rname} for peer review`);
@@ -539,38 +549,44 @@ export async function resolveComment(id: string, commentId: string, resolved: bo
 /* Build                                                               */
 /* ------------------------------------------------------------------ */
 
-/** Lines that changed between two versions of the build BOM (ignoring ordering status). */
-function describeChanges(before: Bom, after: Bom) {
-  return bomVariance(before, after).map((v) => ({
-    label: v.line.partNumber && v.line.kind === "part" ? `${v.line.partNumber} ${v.line.description}` : v.line.description,
-    change: v.change === "changed" ? `${v.before?.qty} → ${v.line.qty} @ ${money(v.line.unitCost)}` : v.change,
-    delta: v.delta,
-  }));
-}
-
 export async function previewBuildChanges(id: string, bom: Bom) {
   await requireUser();
   const p = await getProject(id);
   if (!p?.build) return [];
-  return describeChanges(p.build.bom, bom);
+  return describeBomChanges(p.build.loggedBom ?? p.build.bom, bom);
 }
 
+/** Autosaved build BOM. Changes accumulate until the designer records a reason (logBuildChanges). */
 export async function saveBuildBom(id: string, bom: Bom, reason?: string) {
-  return mutate(id, (p, _n, u) => {
+  const res = await mutate(id, (p, _n, u) => {
     need(p.build, "Not in build");
     need(canEditBuild(p, u), p.status === "build_review" ? "This build is in peer review and can't be edited right now." : "Only the assigned designer can edit the build BOM at this stage.");
     if (!isManager(u)) bom = { ...bom, targetMargin: p.build.bom.targetMargin, actualQuotePrice: p.build.bom.actualQuotePrice };
-    const lines = describeChanges(p.build.bom, bom);
-    if (lines.length) {
-      need(reason && reason.trim().length >= 3, "Describe the reason for these BOM changes");
-      const delta = lines.reduce((s, l) => s + l.delta, 0);
-      p.build.changeLog ??= [];
-      p.build.changeLog.unshift({ id: uid(), at: new Date().toISOString(), by: u.name, reason: reason!.trim(), lines, delta });
-      p.build.bom = bom;
-      if (p.status === "po_received") setStatus(p, "building", u);
-      return `Build BOM changed (${lines.length} line${lines.length > 1 ? "s" : ""}, ${delta >= 0 ? "+" : ""}${money(delta)}) — ${reason!.trim()}`;
-    }
     p.build.bom = bom;
+    if (p.status === "po_received") setStatus(p, "building", u);
+  });
+  if (res.ok && reason) return logBuildChanges(id, reason);
+  return res;
+}
+
+/** Record a reason for the build BOM changes made since the last entry, adding them to the change log. */
+export async function logBuildChanges(id: string, reason: string) {
+  return mutate(id, (p, _n, u) => {
+    need(p.build, "Not in build");
+    need(reason.trim().length >= 3, "Describe the reason for these BOM changes");
+    const base = p.build.loggedBom ?? p.build.bom;
+    const lines = describeBomChanges(base, p.build.bom);
+    need(lines.length, "There are no unrecorded changes");
+    const delta = lines.reduce((s, l) => s + l.delta, 0);
+    p.build.changeLog ??= [];
+    p.build.changeLog.unshift({ id: uid(), at: new Date().toISOString(), by: u.name, reason: reason.trim(), lines, delta });
+    p.build.loggedBom = structuredClone(p.build.bom);
+    p.activity.unshift({
+      at: new Date().toISOString(),
+      user: u.name,
+      kind: "change",
+      text: `Build BOM changed (${lines.length} line${lines.length > 1 ? "s" : ""}, ${delta >= 0 ? "+" : ""}${money(delta)}) — ${reason.trim()}`,
+    });
   });
 }
 
@@ -838,4 +854,80 @@ export async function deletePartDoc(partId: string, docId: string): Promise<Resu
   await store().removeFile(docId);
   revalidatePath("/parts");
   return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/* BOM import (copy parts from another quote or build)                 */
+/* ------------------------------------------------------------------ */
+
+export interface BomSource {
+  key: string;
+  projectId: string;
+  kind: "quote" | "build";
+  rev?: number;
+  label: string;
+  customer: string;
+  description: string;
+  parts: number;
+  updatedAt: string;
+}
+
+/** Every quote revision and build BOM the user could copy parts from. */
+export async function listBomSources(excludeId?: string): Promise<BomSource[]> {
+  await requireUser();
+  const out: BomSource[] = [];
+  for (const p of await getProjects()) {
+    if (p.build)
+      out.push({
+        key: `${p.id}:build`,
+        projectId: p.id,
+        kind: "build",
+        label: `${p.mtrNumber} build BOM`,
+        customer: p.customer,
+        description: p.description,
+        parts: p.build.bom.lines.filter((l) => l.kind === "part").length,
+        updatedAt: p.updatedAt,
+      });
+    for (const r of [...p.revisions].reverse())
+      out.push({
+        key: `${p.id}:q${r.rev}`,
+        projectId: p.id,
+        kind: "quote",
+        rev: r.rev,
+        label: `${r.quoteNumber} quote BOM (v${r.rev + 1})`,
+        customer: p.customer,
+        description: p.description,
+        parts: r.bom.lines.filter((l) => l.kind === "part").length,
+        updatedAt: r.createdAt,
+      });
+  }
+  // The BOM being edited is listed last rather than hidden (copying a section of it back in can be useful).
+  return out
+    .filter((s) => s.parts > 0)
+    .sort((a, b) => Number(a.projectId === excludeId) - Number(b.projectId === excludeId) || b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** Part lines of one source BOM (labour lines are left out). */
+export async function getBomSourceLines(projectId: string, kind: "quote" | "build", rev?: number) {
+  await requireUser();
+  const p = await getProject(projectId);
+  if (!p) return [];
+  const bom = kind === "build" ? p.build?.bom : p.revisions.find((r) => r.rev === rev)?.bom;
+  return (bom?.lines ?? []).filter((l) => l.kind === "part");
+}
+
+/* ------------------------------------------------------------------ */
+/* Project attachments                                                 */
+/* ------------------------------------------------------------------ */
+
+export async function deleteAttachment(id: string, attachmentId: string) {
+  const res = await mutate(id, (p, _n, u) => {
+    const a = p.attachments?.find((x) => x.id === attachmentId);
+    need(a, "Attachment not found");
+    need(isManager(u) || a.uploadedBy === u.name, "Only the person who uploaded it or a manager can delete this file");
+    p.attachments = (p.attachments ?? []).filter((x) => x.id !== attachmentId);
+    return `Removed attachment ${a.name}`;
+  });
+  if (res.ok) await store().removeFile(attachmentId);
+  return res;
 }

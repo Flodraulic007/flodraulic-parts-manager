@@ -7,6 +7,7 @@ import { money, moneyUSD, pct, uid } from "@/lib/format";
 import { downloadCsv } from "@/lib/csv";
 import { Button, Card, cx } from "./ui";
 import { PartPicker } from "./part-picker";
+import { BomImportButton } from "./bom-import";
 
 export interface CatalogInfo {
   cost: number;
@@ -35,6 +36,7 @@ export function BomEditor({
   showMargin = true,
   lineComments,
   onLineComment,
+  projectId,
 }: {
   bom: Bom;
   onChange: (b: Bom) => void;
@@ -47,6 +49,7 @@ export function BomEditor({
   showMargin?: boolean;
   lineComments?: Record<string, number>;
   onLineComment?: (line: BomLine) => void;
+  projectId?: string;
 }) {
   const t = bomTotals(bom);
   const set = <K extends keyof Bom>(k: K, v: Bom[K]) => onChange({ ...bom, [k]: v });
@@ -209,6 +212,7 @@ export function BomEditor({
                   Update {stale.length} price{stale.length > 1 ? "s" : ""}
                 </Button>
               )}
+              {editable && <BomImportButton projectId={projectId} mode={mode} onImport={(added) => set("lines", [...bom.lines, ...added])} />}
               <Button size="sm" icon={<Download className="size-3.5" />} onClick={exportCsv}>
                 CSV
               </Button>
@@ -367,7 +371,7 @@ export function BomEditor({
                             </a>
                           )}
                           {editable && (
-                            <span className="flex opacity-0 transition group-hover:opacity-100">
+                            <span className="flex">
                               <IconBtn onClick={() => move(l.id, -1)} label="Move up">
                                 <ArrowUp className="size-3.5" />
                               </IconBtn>

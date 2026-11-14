@@ -24,14 +24,19 @@ export function QuoteEditor(props: {
 }) {
   const router = useRouter();
   const [pdfBusy, setPdfBusy] = useState(false);
-  const ed = useEditable(props.quote, async (q) => {
-    const r = await run(saveRevision(props.projectId, props.rev, q, props.bom), "Quote saved");
-    if (r.ok) router.refresh();
-    return r.ok;
-  });
+  const ed = useEditable(
+    props.quote,
+    async (q) => {
+      const r = await saveRevision(props.projectId, props.rev, q, props.bom);
+      if (!r.ok) throw new Error(r.error);
+      router.refresh();
+      return true;
+    },
+    { key: `quote:${props.projectId}:${props.rev}`, autosave: props.editable },
+  );
 
   const pdf = async () => {
-    if (ed.dirty) toast("Downloading with unsaved changes — remember to save", "error");
+    if (ed.dirty) await ed.save();
     setPdfBusy(true);
     try {
       const { downloadQuotePdf } = await import("@/components/quote-pdf");
@@ -47,7 +52,7 @@ export function QuoteEditor(props: {
       <div className="no-print mx-auto mb-4 flex max-w-[880px] flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-gray-500">
           {props.editable
-            ? "Click any field on the document to edit. Unit price on line 1 is linked to the BOM quote price."
+            ? "Click any field on the document to edit — changes save automatically. Unit price on line 1 is linked to the BOM quote price."
             : "Read-only view of this revision."}
         </p>
         <div className="flex gap-2">
@@ -69,7 +74,7 @@ export function QuoteEditor(props: {
         editable={props.editable}
         onChange={ed.setValue}
       />
-      <SaveBar dirty={ed.dirty} saving={ed.saving} onSave={ed.save} onReset={ed.reset} />
+      <SaveBar ed={ed} />
     </>
   );
 }
