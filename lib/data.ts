@@ -39,8 +39,8 @@ export function ensureSeeded() {
 
 /** Built-in account, always accepted even if the database is empty or unreachable. Override with env vars. */
 export const BOOTSTRAP_USER = {
-  username: process.env.ADMIN_USERNAME || "jeril",
-  password: process.env.ADMIN_PASSWORD || "jeril",
+  username: process.env.ADMIN_USERNAME || "flodraulic123",
+  password: process.env.ADMIN_PASSWORD || "flodraulic123",
   name: process.env.ADMIN_NAME || "Jeril Benny",
 };
 
@@ -70,15 +70,36 @@ async function seed() {
   await ensureAdminUser();
 }
 
+/** Earlier versions used "jeril" / "jeril" as the built-in login. */
+const LEGACY_ADMIN = "jeril";
+
 /** The built-in account is the Admin / Manager. Make sure it exists as a real user record. */
 async function ensureAdminUser() {
   const s = store();
   const users = await s.all<User>("users");
   const b = BOOTSTRAP_USER;
-  const existing = users.find((u) => u.username.toLowerCase() === b.username.toLowerCase());
+  const target = b.username.toLowerCase();
+  const existing = users.find((u) => u.username.toLowerCase() === target);
+  const legacy = target !== LEGACY_ADMIN ? users.find((u) => u.username.toLowerCase() === LEGACY_ADMIN) : undefined;
+
+  // One-time move from the old built-in login: rename the account (keeping its name, role and history)
+  // and give it the new built-in password.
+  if (!existing && legacy) {
+    await renameUserEverywhere(legacy.username, b.username);
+    await s.remove("users", legacy.id);
+    await s.put<User>("users", {
+      ...legacy,
+      id: target,
+      username: b.username,
+      role: legacy.role ?? "manager",
+      passwordHash: hashPassword(b.password),
+      passwordChanged: false,
+    });
+    return;
+  }
   if (existing && existing.role && existing.createdAt) return;
   await s.put<User>("users", {
-    id: b.username.toLowerCase(),
+    id: target,
     username: b.username,
     name: existing?.name || b.name,
     email: process.env.ADMIN_EMAIL || "jbenny@flodraulic.com",
@@ -90,6 +111,32 @@ async function ensureAdminUser() {
     passwordHash: existing?.passwordHash || hashPassword(b.password),
     createdAt: new Date().toISOString(),
   });
+}
+
+/** Point assignments, reviews, comments and notifications at a renamed username. */
+async function renameUserEverywhere(from: string, to: string) {
+  const s = store();
+  const changed: Project[] = [];
+  for (const p of await s.all<Project>("projects")) {
+    let touched = false;
+    if (p.assignee === from) {
+      p.assignee = to;
+      touched = true;
+    }
+    if (p.reviewer === from) {
+      p.reviewer = to;
+      touched = true;
+    }
+    for (const c of p.comments ?? [])
+      if (c.byUser === from) {
+        c.byUser = to;
+        touched = true;
+      }
+    if (touched) changed.push(p);
+  }
+  if (changed.length) await s.putMany("projects", changed);
+  const notes = (await s.all<Notification>("notifications")).filter((n) => n.user === from);
+  if (notes.length) await s.putMany("notifications", notes.map((n) => ({ ...n, user: to })));
 }
 
 /** Supplier directory starts from the distinct suppliers in the part ledger. */
@@ -404,12 +451,19 @@ export async function usersWithRole(role: Role) {
   return (await getUsers()).filter((u) => u.role === role && u.active).map((u) => u.username);
 }
 
-/** Session user with the current role from the database (roles can change while signed in). */
-export async function resolveUser(username: string, fallbackName: string): Promise<SessionUser> {
+/**
+ * Session user with the current role from the database (roles can change while signed in).
+ * Returns null when the account no longer exists or was deactivated, so the session is ended.
+ */
+export async function resolveUser(username: string, fallbackName: string): Promise<SessionUser | null> {
   try {
+    await ensureSeeded();
     const u = (await store().all<User>("users")).find((x) => x.username.toLowerCase() === username.toLowerCase());
-    if (u) return { username: u.username, name: u.name, role: u.role ?? "manager" };
-  } catch {}
+    if (u) return u.active === false ? null : { username: u.username, name: u.name, role: u.role ?? "manager" };
+    return null;
+  } catch {
+    // Database unreachable: keep the built-in manager working so the setup screen can be shown.
+  }
   return { username, name: fallbackName, role: username.toLowerCase() === BOOTSTRAP_USER.username.toLowerCase() ? "manager" : "designer" };
 }
 

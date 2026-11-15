@@ -14,7 +14,10 @@ export async function getSession() {
 export async function requireUser(): Promise<SessionUser> {
   const s = await getSession();
   if (!s) redirect("/login");
-  return resolveUser(s.u, s.n);
+  const u = await resolveUser(s.u, s.n);
+  // Account renamed, removed or deactivated: clear the cookie and sign in again.
+  if (!u) redirect("/logout");
+  return u;
 }
 
 /** For pages: send users without the role back to the overview. */

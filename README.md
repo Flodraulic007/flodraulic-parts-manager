@@ -41,7 +41,7 @@ Only the latest *draft* revision can be edited. Issuing a quote locks it; change
 
 | Role | Can do |
 | --- | --- |
-| **Manager** (the built-in `jeril` account) | Everything: create users and set roles, assign quotes/builds, see and override margins, approve and send quotes, mark PO received, settings |
+| **Manager** (the built-in `flodraulic123` account) | Everything: create users and set roles, assign quotes/builds, see and override margins, approve and send quotes, mark PO received, settings |
 | **Designer** | Build quotes and build BOMs assigned to them, send for peer review, review other designers' work. Never sees margins. |
 | **Production Manager** | Production view: start released builds and update progress through to shipped |
 
@@ -81,20 +81,20 @@ npm run build
 npm start          # http://localhost:3000
 ```
 
-Sign in with **jeril / jeril**.
+Sign in with **flodraulic123 / flodraulic123**.
 
 ### Configuration (environment variables)
 
 | Variable | Purpose |
 | --- | --- |
 | `AUTH_SECRET` | Secret used to sign session cookies. **Set this in production.** |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_NAME` | Built-in manager account (default `jeril` / `jeril` / Jeril Benny). Works even before the database is set up, until its password is changed under My account. |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_NAME` | Built-in manager account (default `flodraulic123` / `flodraulic123` / Jeril Benny). Works even before the database is set up, until its password is changed under My account. |
 | `SMTP_URL`, `SMTP_FROM`, `APP_URL` | Optional: send email notifications (e.g. `smtps://user:pass@smtp.example.com`). `APP_URL` makes the links in emails absolute. |
 | `MONGODB_URI` | If set, data is stored in MongoDB (db `MONGODB_DB`, default `flodraulic`, collections prefixed `hub_` so existing collections such as the legacy `parts` are left untouched). **Required on Vercel.** |
 | `DATA_DIR` | Otherwise data is stored in `$DATA_DIR/db.json` (default `./data/db.json`). |
 | `INSECURE_COOKIES=1` | Allow login over plain HTTP when running `npm start` without HTTPS (e.g. on a LAN server). |
 
-On first start the app seeds the part ledger from `data/seed/parts.json`, the user `jeril`, and the current project register.
+On first start the app seeds the part ledger from `data/seed/parts.json`, the built-in manager account, and the current project register.
 The file store suits a single always-on server (office PC / VM). On Vercel without `MONGODB_URI` the app falls back to `/tmp`, which is wiped between instances — fine for a quick look, but data will not persist.
 
 ### Re-importing the part ledger
